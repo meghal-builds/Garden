@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-400i.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alex Brush";
+  src: url("/fonts/alex-brush.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Homemade Apple";
+  src: url("/fonts/homemade-apple.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Caveat";
+  src: url("/fonts/caveat-400.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  src: url("/fonts/courier-prime.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/jakarta-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/jakarta-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-ivory: #f8f4ee;
+  --bg-blush-sand: #efe2d9;
+  --bg-bisque: #e6ccbb;
+  --bg-rag: #f9efe5;
+  --bg-hero-sand: #c2a47e;
+  --ink-sepia: #241408;
+  --ink-charcoal: #45423e;
+  --ink-muted: #766b60;
+  --olive-deep: #424c38;
+  --olive-leaf: #6d7230;
+  --border-hairline: #d6ccc0;
+
+  --font-serif-editorial: "Cormorant Garamond", Georgia, serif;
+  --font-script-garcia: "Homemade Apple", "Alex Brush", cursive;
+  --font-script-calligraphy: "Alex Brush", cursive;
+  --font-script-garden: "Caveat", cursive;
+  --font-mono-typewriter: "Courier Prime", "Courier New", monospace;
+  --font-sans-clean: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-ivory);
+  color: var(--ink-charcoal);
+  font-family: var(--font-sans-clean);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-editorial {
+  font-family: var(--font-serif-editorial);
+}
+
+.font-garcia {
+  font-family: var(--font-script-garcia);
+}
+
+.font-calligraphy {
+  font-family: var(--font-script-calligraphy);
+}
+
+.font-garden {
+  font-family: var(--font-script-garden);
+}
+
+.font-typewriter {
+  font-family: var(--font-mono-typewriter);
+}
+
+/* Subtle paper texture overlay for website surfaces */
+.paper-grain-surface {
+  background-image: radial-gradient(rgba(36, 20, 8, 0.035) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* Custom hairline scrollbars for studio panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f5eee6;
+}
+::-webkit-scrollbar-thumb {
+  background: #cfc3b4;
+}
