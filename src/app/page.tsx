@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import React from 'react';
+import { NameInBloomSection } from '@/components/landing/NameInBloomSection';
 import { SpecimenShowcase } from '@/components/landing/SpecimenShowcase';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { BouquetArtworkSvg } from '@/components/studio/BouquetArtworkSvg';
@@ -45,16 +46,16 @@ export default function HomePage() {
 
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <Link
-                  href="/studio"
+                  href="/#name-in-bloom"
                   className="px-7 py-3.5 text-xs tracking-[0.18em] uppercase bg-[#241408] text-[#F8F4EE] hover:bg-[#424C38] transition-colors"
                 >
-                  Create Your Bouquet
+                  Try Name in Bloom
                 </Link>
                 <Link
-                  href="/#editions"
+                  href="/studio"
                   className="px-6 py-3.5 text-xs tracking-[0.18em] uppercase border border-[#241408]/40 text-[#241408] hover:border-[#241408] transition-colors"
                 >
-                  View Reference Editions
+                  Create Your Bouquet
                 </Link>
               </div>
 
@@ -92,6 +93,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* NAME IN BLOOM — Signature Alphabet-Based Bouquet Generator */}
+        <NameInBloomSection />
 
         {/* ARCHED ATELIER PILLARS — Directly modeled on Ref 11 ("Our Services") */}
         <section className="bg-[#EFE2D9] border-t border-[#D8CFC2] py-16 sm:py-20">

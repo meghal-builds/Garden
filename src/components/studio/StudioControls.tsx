@@ -45,6 +45,7 @@ interface StudioControlsProps {
   onSelectItem: (uid: string | null) => void;
   onBeginSliderHistory: () => void;
   onApplyPreset: (presetId: string) => void;
+  onGenerateFromName: (rawName: string, variationSeed: number) => string | null;
   onUpdateConfig: (patch: Partial<BouquetConfiguration>, recordHistory?: boolean) => void;
   onChangeArrangement: (style: ArrangementStyle) => void;
   onAddFlower: (speciesId: BotanicalSpeciesId) => void;
@@ -63,53 +64,53 @@ const TYPOGRAPHY_OPTIONS: {
   defaultPlacement?: TextPlacement;
   defaultSep?: NameSeparator;
 }[] = [
-  {
-    id: 'garcia-script-pipes',
-    label: 'Brush Script + Pipes',
-    desc: 'Ref 1 / Ref 10 — Tall script & typewriter pipes',
-    defaultPlacement: 'bottom-classic',
-    defaultSep: '|',
-  },
-  {
-    id: 'grandma-middot-divider',
-    label: 'Garden Script + Middot',
-    desc: 'Initial Ref 3 / Ref 9 — Middot names & diamond divider',
-    defaultPlacement: 'bottom-classic',
-    defaultSep: '•',
-  },
-  {
-    id: 'brown-serif-script',
-    label: 'Uppercase Serif + Cursive',
-    desc: 'Ref 3 — Tracked serif title & script hyphen names',
-    defaultPlacement: 'bottom-classic',
-    defaultSep: '-',
-  },
-  {
-    id: 'james-bold-serif',
-    label: 'Classical Serif + Italic',
-    desc: 'Ref 13 — Bold editorial serif & italic names',
-    defaultPlacement: 'bottom-classic',
-    defaultSep: ',',
-  },
-  {
-    id: 'aubrey-top-border',
-    label: 'Top Nameplate Border',
-    desc: 'Ref 16 — Broken sepia hairline frame at top',
-    defaultPlacement: 'top-border',
-  },
-  {
-    id: 'william-single-script',
-    label: 'Single Calligraphy Title',
-    desc: 'Ref 12 / Ref 15 — Clean script title alone',
-    defaultPlacement: 'bottom-classic',
-  },
-  {
-    id: 'overlay-dedication',
-    label: 'Overlay & Stem Note',
-    desc: 'Ref 14 — Focal overlay + vertical stem dedication',
-    defaultPlacement: 'overlay-artwork',
-  },
-];
+    {
+      id: 'garcia-script-pipes',
+      label: 'Brush Script + Pipes',
+      desc: 'Ref 1 / Ref 10 — Tall script & typewriter pipes',
+      defaultPlacement: 'bottom-classic',
+      defaultSep: '|',
+    },
+    {
+      id: 'grandma-middot-divider',
+      label: 'Garden Script + Middot',
+      desc: 'Initial Ref 3 / Ref 9 — Middot names & diamond divider',
+      defaultPlacement: 'bottom-classic',
+      defaultSep: '•',
+    },
+    {
+      id: 'brown-serif-script',
+      label: 'Uppercase Serif + Cursive',
+      desc: 'Ref 3 — Tracked serif title & script hyphen names',
+      defaultPlacement: 'bottom-classic',
+      defaultSep: '-',
+    },
+    {
+      id: 'james-bold-serif',
+      label: 'Classical Serif + Italic',
+      desc: 'Ref 13 — Bold editorial serif & italic names',
+      defaultPlacement: 'bottom-classic',
+      defaultSep: ',',
+    },
+    {
+      id: 'aubrey-top-border',
+      label: 'Top Nameplate Border',
+      desc: 'Ref 16 — Broken sepia hairline frame at top',
+      defaultPlacement: 'top-border',
+    },
+    {
+      id: 'william-single-script',
+      label: 'Single Calligraphy Title',
+      desc: 'Ref 12 / Ref 15 — Clean script title alone',
+      defaultPlacement: 'bottom-classic',
+    },
+    {
+      id: 'overlay-dedication',
+      label: 'Overlay & Stem Note',
+      desc: 'Ref 14 — Focal overlay + vertical stem dedication',
+      defaultPlacement: 'overlay-artwork',
+    },
+  ];
 
 export const StudioControls: React.FC<StudioControlsProps> = ({
   config,
@@ -118,6 +119,7 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
   onSelectItem,
   onBeginSliderHistory,
   onApplyPreset,
+  onGenerateFromName,
   onUpdateConfig,
   onChangeArrangement,
   onAddFlower,
@@ -130,6 +132,18 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<StudioTab>('flora');
   const [floraFilter, setFloraFilter] = useState<'all' | 'flower' | 'greenery'>('all');
+  const [studioNameInput, setStudioNameInput] = useState('');
+  const [studioNameSeed, setStudioNameSeed] = useState(0);
+  const [studioNameError, setStudioNameError] = useState<string | null>(null);
+
+  // Preserve raw typing (commas, spaces, newlines) in the names textarea while syncing external updates
+  const currentNamesKey = config.namesList.join('\u0000');
+  const [prevNamesKey, setPrevNamesKey] = useState(currentNamesKey);
+  const [namesDraft, setNamesDraft] = useState(() => config.namesList.join(', '));
+  if (currentNamesKey !== prevNamesKey) {
+    setPrevNamesKey(currentNamesKey);
+    setNamesDraft(config.namesList.join(', '));
+  }
 
   const selectedItem = config.items.find((i) => i.uid === selectedUid) || null;
   const selectedMeta = selectedItem ? BOTANICAL_MAP[selectedItem.speciesId] : null;
@@ -139,9 +153,9 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
   );
 
   return (
-    <aside className="w-full bg-[#FAF6F0] border border-[#D8CFC2] flex flex-col">
+    <aside className="w-full bg-[#FAF6F0] border border-[#D8CFC2] flex flex-col overflow-hidden">
       {/* Editorial 4-Tab Strip */}
-      <div role="tablist" aria-label="Studio controls" className="grid grid-cols-4 border-b border-[#D8CFC2] bg-[#EFE7DB]">
+      <div role="tablist" aria-label="Studio controls" className="grid grid-cols-4 border-b border-[#D8CFC2] bg-[#EFE7DB] relative z-10">
         {[
           { id: 'presets' as const, label: 'Editions', icon: Sparkles },
           { id: 'flora' as const, label: 'Flora', icon: Plus },
@@ -156,11 +170,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(id)}
-              className={`py-3.5 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] tracking-[0.14em] uppercase border-r last:border-r-0 border-[#D8CFC2] transition-colors ${
-                active
-                  ? 'bg-[#FAF6F0] text-[#241408] font-semibold border-t-2 border-t-[#241408]'
-                  : 'text-[#6B6258] hover:text-[#241408] hover:bg-[#F5EFE6]'
-              }`}
+              className={`py-3.5 px-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] tracking-[0.14em] uppercase border-r last:border-r-0 border-[#D8CFC2] transition-colors ${active
+                ? 'bg-[#FAF6F0] text-[#241408] font-semibold border-t-2 border-t-[#241408]'
+                : 'text-[#6B6258] hover:text-[#241408] hover:bg-[#F5EFE6]'
+                }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{label}</span>
@@ -170,10 +183,64 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
       </div>
 
       {/* Scrollable Control Area */}
-      <div className="p-5 sm:p-6 space-y-6 lg:max-h-[680px] lg:overflow-y-auto">
+      <div className="p-5 sm:p-6 space-y-6 lg:max-h-[calc(100vh-290px)] lg:overflow-y-auto">
         {/* TAB 1: REFERENCE EDITIONS & ILLUSTRATION MODE */}
         {activeTab === 'presets' && (
           <div className="space-y-6">
+            {/* Name in Bloom Quick Studio Generator */}
+            <div className="p-3.5 border border-[#424C38]/40 bg-[#F3ECE2] space-y-2.5">
+              <div>
+                <span className="text-[10px] tracking-[0.18em] uppercase text-[#6D7230] font-medium">
+                  Name in Bloom
+                </span>
+                <p className="text-xs text-[#45423E] mt-0.5">
+                  Enter any name to generate its A–Z botanical bouquet right onto the canvas.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="studio-nib-input"
+                  name="studioNameInBloom"
+                  type="text"
+                  value={studioNameInput}
+                  onChange={(e) => {
+                    setStudioNameInput(e.target.value);
+                    if (studioNameError) setStudioNameError(null);
+                  }}
+                  placeholder="e.g. Meghal, Olivia, Élodie"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-[#D8CFC2] bg-white text-[#241408] focus:outline-none focus:border-[#241408]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const err = onGenerateFromName(studioNameInput, 0);
+                    setStudioNameError(err);
+                    if (!err) setStudioNameSeed(0);
+                  }}
+                  className="px-3 py-1.5 text-[11px] tracking-[0.12em] uppercase bg-[#241408] text-[#F8F4EE] hover:bg-[#424C38] transition-colors shrink-0"
+                >
+                  Generate
+                </button>
+              </div>
+              {studioNameError && (
+                <p className="text-[11px] text-[#9A3328]">{studioNameError}</p>
+              )}
+              {studioNameInput.trim() && !studioNameError && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextSeed = studioNameSeed + 1;
+                    const err = onGenerateFromName(studioNameInput, nextSeed);
+                    setStudioNameError(err);
+                    if (!err) setStudioNameSeed(nextSeed);
+                  }}
+                  className="text-[11px] tracking-[0.12em] uppercase text-[#424C38] hover:underline"
+                >
+                  Generate Another Version →
+                </button>
+              )}
+            </div>
+
             <div>
               <h3 className="text-[11px] tracking-[0.18em] uppercase text-[#5C534A] font-medium mb-3">
                 Illustration Technique
@@ -190,11 +257,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                     key={mode.id}
                     type="button"
                     onClick={() => onUpdateConfig({ illustrationStyle: mode.id })}
-                    className={`text-left p-3 border transition-colors ${
-                      config.illustrationStyle === mode.id
-                        ? 'border-[#241408] bg-[#EFE2D9]/75'
-                        : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
-                    }`}
+                    className={`text-left p-3 border transition-colors ${config.illustrationStyle === mode.id
+                      ? 'border-[#241408] bg-[#EFE2D9]/75'
+                      : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
+                      }`}
                   >
                     <div className="text-xs font-medium text-[#241408]">{mode.label}</div>
                     <div className="text-[10px] text-[#7A7066] mt-0.5">{mode.note}</div>
@@ -215,11 +281,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       key={preset.id}
                       type="button"
                       onClick={() => onApplyPreset(preset.id)}
-                      className={`w-full text-left p-3.5 border transition-colors flex items-start justify-between gap-3 ${
-                        isCurrent
-                          ? 'border-[#241408] bg-[#EFE2D9]/65'
-                          : 'border-[#DDD3C5] bg-white/50 hover:border-[#8C7B6B]'
-                      }`}
+                      className={`w-full text-left p-3.5 border transition-colors flex items-start justify-between gap-3 ${isCurrent
+                        ? 'border-[#241408] bg-[#EFE2D9]/65'
+                        : 'border-[#DDD3C5] bg-white/50 hover:border-[#8C7B6B]'
+                        }`}
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -268,11 +333,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                     key={arr.id}
                     type="button"
                     onClick={() => onChangeArrangement(arr.id)}
-                    className={`py-2.5 px-2 text-xs border transition-colors ${
-                      config.arrangementStyle === arr.id
-                        ? 'border-[#241408] bg-[#EFE2D9]/75 text-[#241408] font-medium'
-                        : 'border-[#DDD3C5] bg-white/50 text-[#5C534A] hover:border-[#8C7B6B]'
-                    }`}
+                    className={`py-2.5 px-2 text-xs border transition-colors ${config.arrangementStyle === arr.id
+                      ? 'border-[#241408] bg-[#EFE2D9]/75 text-[#241408] font-medium'
+                      : 'border-[#DDD3C5] bg-white/50 text-[#5C534A] hover:border-[#8C7B6B]'
+                      }`}
                   >
                     {arr.label}
                   </button>
@@ -353,11 +417,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                               true
                             )
                           }
-                          className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] border ${
-                            active
-                              ? 'border-[#241408] bg-white text-[#241408] font-medium'
-                              : 'border-[#D8CFC2] bg-white/60 text-[#5C534A] hover:border-[#8C7B6B]'
-                          }`}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] border ${active
+                            ? 'border-[#241408] bg-white text-[#241408] font-medium'
+                            : 'border-[#D8CFC2] bg-white/60 text-[#5C534A] hover:border-[#8C7B6B]'
+                            }`}
                         >
                           <span
                             className="w-3 h-3 rounded-full border border-[#241408]/30"
@@ -438,11 +501,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                     return (
                       <div
                         key={item.uid}
-                        className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs border transition-colors ${
-                          isSel
-                            ? 'border-[#241408] bg-[#E8DACB] text-[#241408] font-medium'
-                            : 'border-[#DDD3C5] bg-white/65 text-[#45423E] hover:border-[#8C7B6B]'
-                        }`}
+                        className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs border transition-colors ${isSel
+                          ? 'border-[#241408] bg-[#E8DACB] text-[#241408] font-medium'
+                          : 'border-[#DDD3C5] bg-white/65 text-[#45423E] hover:border-[#8C7B6B]'
+                          }`}
                       >
                         <button
                           type="button"
@@ -482,47 +544,106 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       key={cat}
                       type="button"
                       onClick={() => setFloraFilter(cat)}
-                      className={`px-2.5 py-1 border capitalize ${
-                        floraFilter === cat
-                          ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
-                          : 'border-transparent text-[#6B6258] hover:text-[#241408]'
-                      }`}
+                      className={`px-2.5 py-1 border capitalize ${floraFilter === cat
+                        ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
+                        : 'border-transparent text-[#6B6258] hover:text-[#241408]'
+                        }`}
                     >
-                      {cat}
+                      {cat === 'flower' ? 'Flowers' : cat === 'greenery' ? 'Greenery' : 'All'}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {filteredCatalog.map((species) => (
-                  <button
-                    key={species.id}
-                    type="button"
-                    onClick={() => onAddFlower(species.id)}
-                    className="group border border-[#DDD3C5] bg-white/70 hover:border-[#241408] hover:bg-[#FAF3EB] p-2.5 text-left transition-colors flex flex-col items-center"
-                  >
-                    <div className="w-full h-24 flex items-center justify-center overflow-hidden">
-                      <svg viewBox="-85 -150 170 265" className="w-full h-full">
-                        <BotanicalAsset
-                          uid={`picker-${species.id}`}
-                          speciesId={species.id}
-                          mode={config.illustrationStyle}
-                        />
-                      </svg>
-                    </div>
-                    <div className="w-full mt-1.5 pt-1.5 border-t border-[#EAE2D6]">
-                      <div className="text-[11px] font-medium text-[#241408] flex items-center justify-between gap-1">
-                        <span className="min-w-0 flex-1 truncate">{species.name}</span>
-                        <Plus className="w-3 h-3 opacity-55 group-hover:opacity-100 shrink-0" />
-                      </div>
-                      <div className="text-[10px] text-[#7A7066] truncate italic">
-                        {species.birthMonth || species.latinName}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+              {(
+                floraFilter === 'all'
+                  ? [
+                      {
+                        heading: 'Flowers',
+                        items: filteredCatalog.filter((s) => s.category === 'flower'),
+                      },
+                      {
+                        heading: 'Greenery & Fillers',
+                        items: filteredCatalog.filter((s) => s.category === 'greenery'),
+                      },
+                    ]
+                  : [
+                      {
+                        heading: floraFilter === 'flower' ? 'Flowers' : 'Greenery & Fillers',
+                        items: filteredCatalog,
+                      },
+                    ]
+              ).map((group) => (
+                <div key={group.heading} className="mb-4 last:mb-0">
+                  <div className="flex items-center justify-between text-[10px] tracking-[0.16em] uppercase text-[#7A7066] mb-2 pb-1 border-b border-[#E6DDD0]">
+                    <span>{group.heading}</span>
+                    <span>{group.items.length}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {group.items.map((species) => {
+                      const activeCount = config.items.filter(
+                        (it) => it.speciesId === species.id
+                      ).length;
+                      const isSelectedSpecies = selectedItem?.speciesId === species.id;
+                      const isGreenery = species.category === 'greenery';
+
+                      return (
+                        <button
+                          key={species.id}
+                          type="button"
+                          onClick={() => onAddFlower(species.id)}
+                          className={`group relative border p-2.5 text-left transition-colors flex flex-col items-center ${
+                            isSelectedSpecies
+                              ? 'border-[#241408] bg-[#EFE2D9]/75'
+                              : activeCount > 0
+                                ? 'border-[#8C7B6B] bg-[#FAF4EC] hover:border-[#241408]'
+                                : 'border-[#DDD3C5] bg-white/75 hover:border-[#241408] hover:bg-[#FAF3EB]'
+                          }`}
+                        >
+                          <div className="w-full flex items-center justify-between mb-1">
+                            <span
+                              className={`text-[9px] tracking-[0.12em] uppercase px-1.5 py-0.5 border ${
+                                isGreenery
+                                  ? 'border-[#6D7230]/40 text-[#424C38] bg-[#EEF2EA]'
+                                  : 'border-[#C9BBAE] text-[#6B5B4E] bg-[#FAF6F0]'
+                              }`}
+                            >
+                              {isGreenery ? 'Greenery' : 'Flower'}
+                            </span>
+                            {activeCount > 0 && (
+                              <span className="text-[10px] font-medium text-[#241408] bg-[#E8DACB] px-1.5 py-0.5">
+                                {isSelectedSpecies ? `Editing · ×${activeCount}` : `×${activeCount}`}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="w-full h-24 flex items-center justify-center overflow-hidden">
+                            <svg viewBox="-85 -140 170 250" className="w-full h-full">
+                              <BotanicalAsset
+                                uid={`picker-${species.id}`}
+                                speciesId={species.id}
+                                mode={config.illustrationStyle}
+                              />
+                            </svg>
+                          </div>
+
+                          <div className="w-full mt-1.5 pt-1.5 border-t border-[#EAE2D6]">
+                            <div className="text-xs font-medium text-[#241408] flex items-start justify-between gap-1.5 leading-snug">
+                              <span className="min-w-0 flex-1">{species.name}</span>
+                              <Plus className="w-3.5 h-3.5 mt-0.5 opacity-60 group-hover:opacity-100 shrink-0" />
+                            </div>
+                            <div className="text-[10px] text-[#7A7066] italic mt-0.5 leading-snug">
+                              {species.birthMonth
+                                ? `${species.birthMonth} · ${species.latinName}`
+                                : species.latinName}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Stem Ties & Botanical Motifs */}
@@ -546,11 +667,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       key={tie.id}
                       type="button"
                       onClick={() => onUpdateConfig({ stemTie: tie.id })}
-                      className={`py-2 px-2 text-[11px] border ${
-                        config.stemTie === tie.id
-                          ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
-                          : 'border-[#DDD3C5] bg-white/50 text-[#5C534A]'
-                      }`}
+                      className={`py-2 px-2 text-[11px] border ${config.stemTie === tie.id
+                        ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
+                        : 'border-[#DDD3C5] bg-white/50 text-[#5C534A]'
+                        }`}
                     >
                       {tie.label}
                     </button>
@@ -666,11 +786,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       type="button"
                       onClick={() => onUpdateConfig({ nameSeparator: sep })}
                       aria-label={`Separate names with ${sep}`}
-                      className={`w-6 h-6 border ${
-                        config.nameSeparator === sep
-                          ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
-                          : 'border-[#D8CFC2] bg-white text-[#6B6258]'
-                      }`}
+                      className={`w-6 h-6 border ${config.nameSeparator === sep
+                        ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
+                        : 'border-[#D8CFC2] bg-white text-[#6B6258]'
+                        }`}
                     >
                       {sep}
                     </button>
@@ -680,16 +799,18 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
               <textarea
                 id="studio-names-input"
                 name="namesList"
-                rows={2}
-                value={config.namesList.join(', ')}
-                onChange={(e) =>
-                  onUpdateConfig({
-                    namesList: e.target.value
-                      .split(/[,\n|•]+/)
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  })
-                }
+                rows={Math.min(5, Math.max(2, Math.ceil(namesDraft.length / 34)))}
+                value={namesDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNamesDraft(val);
+                  const parsed = val
+                    .split(/[,\n|•]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  setPrevNamesKey(parsed.join('\u0000'));
+                  onUpdateConfig({ namesList: parsed });
+                }}
                 placeholder="Liam, Ava, Charlotte, Aidan, Kieran"
                 className="w-full px-3 py-2 text-sm border border-[#D8CFC2] bg-white text-[#241408] focus:outline-none focus:border-[#241408]"
               />
@@ -746,11 +867,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                         ...(opt.defaultSep ? { nameSeparator: opt.defaultSep } : {}),
                       })
                     }
-                    className={`w-full text-left px-3 py-2.5 border transition-colors ${
-                      config.typographyPreset === opt.id
-                        ? 'border-[#241408] bg-[#EFE2D9]/70'
-                        : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
-                    }`}
+                    className={`w-full text-left px-3 py-2.5 border transition-colors ${config.typographyPreset === opt.id
+                      ? 'border-[#241408] bg-[#EFE2D9]/70'
+                      : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
+                      }`}
                   >
                     <div className="text-xs font-medium text-[#241408]">{opt.label}</div>
                     <div className="text-[10px] text-[#6B6258]">{opt.desc}</div>
@@ -833,11 +953,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       key={al}
                       type="button"
                       onClick={() => onUpdateConfig({ textAlignment: al })}
-                      className={`py-2 text-xs capitalize ${
-                        config.textAlignment === al
-                          ? 'bg-[#EFE2D9] text-[#241408] font-medium'
-                          : 'text-[#6B6258]'
-                      }`}
+                      className={`py-2 text-xs capitalize ${config.textAlignment === al
+                        ? 'bg-[#EFE2D9] text-[#241408] font-medium'
+                        : 'text-[#6B6258]'
+                        }`}
                     >
                       {al}
                     </button>
@@ -925,11 +1044,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                       onClick={() =>
                         onUpdateConfig({ paperId: p.id, inkColor: p.inkDefault })
                       }
-                      className={`flex items-center justify-between p-2.5 border text-left transition-colors ${
-                        active
-                          ? 'border-[#241408] bg-[#EFE2D9]/65'
-                          : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
-                      }`}
+                      className={`flex items-center justify-between p-2.5 border text-left transition-colors ${active
+                        ? 'border-[#241408] bg-[#EFE2D9]/65'
+                        : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <span
@@ -958,11 +1076,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                     key={tex.id}
                     type="button"
                     onClick={() => onUpdateConfig({ paperTexture: tex.id })}
-                    className={`p-2.5 border text-left ${
-                      config.paperTexture === tex.id
-                        ? 'border-[#241408] bg-[#EFE2D9]/65'
-                        : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
-                    }`}
+                    className={`p-2.5 border text-left ${config.paperTexture === tex.id
+                      ? 'border-[#241408] bg-[#EFE2D9]/65'
+                      : 'border-[#DDD3C5] bg-white/55 hover:border-[#8C7B6B]'
+                      }`}
                   >
                     <div className="text-xs font-medium text-[#241408]">{tex.label}</div>
                     <div className="text-[10px] text-[#6B6258] mt-0.5">{tex.description}</div>
@@ -989,11 +1106,10 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
                     key={fr.id}
                     type="button"
                     onClick={() => onUpdateConfig({ frameStyle: fr.id })}
-                    className={`py-2 px-2 text-xs border ${
-                      config.frameStyle === fr.id
-                        ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
-                        : 'border-[#DDD3C5] bg-white/55 text-[#5C534A]'
-                    }`}
+                    className={`py-2 px-2 text-xs border ${config.frameStyle === fr.id
+                      ? 'border-[#241408] bg-[#EFE2D9] text-[#241408] font-medium'
+                      : 'border-[#DDD3C5] bg-white/55 text-[#5C534A]'
+                      }`}
                   >
                     {fr.label}
                   </button>

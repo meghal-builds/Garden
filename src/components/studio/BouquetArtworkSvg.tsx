@@ -45,16 +45,140 @@ export function getFrameArtTransform(frameStyle: FrameStyle): {
   }
 }
 
+/**
+ * Wraps long titles cleanly on word/hyphen boundaries into up to 3 balanced lines
+ * so long family names remain readable instead of shrinking excessively onto 1 line.
+ */
+function wrapTitleIntoLines(
+  text: string,
+  desiredSize: number,
+  letterSpacing: number,
+  maxWidth: number,
+  charRatio: number
+): { lines: string[]; fontSize: number } {
+  const clean = text.trim();
+  if (!clean) return { lines: [], fontSize: desiredSize };
+
+  const estLineWidth = (str: string, sz: number) =>
+    str.length * (sz * charRatio + letterSpacing);
+
+  // If it already fits at desiredSize (or close to it, >= 82% of desired), keep single line
+  if (estLineWidth(clean, desiredSize) <= maxWidth) {
+    return { lines: [clean], fontSize: desiredSize };
+  }
+
+  // Split into words (keeping hyphens attached to the preceding part when breaking long hyphenated words)
+  const rawTokens = clean.replace(/-/g, '- ').split(/\s+/).filter(Boolean);
+  if (rawTokens.length <= 1) {
+    const fitted = Math.max(24, Math.floor((desiredSize * maxWidth) / Math.max(1, estLineWidth(clean, 1))));
+    return { lines: [clean], fontSize: Math.min(desiredSize, fitted) };
+  }
+
+  // Try 2 balanced lines first
+  const totalLen = clean.length;
+  let bestSplit = 1;
+  let bestDiff = Infinity;
+  for (let i = 1; i < rawTokens.length; i++) {
+    const left = rawTokens.slice(0, i).join(' ').replace(/-\s+/g, '-');
+    const right = rawTokens.slice(i).join(' ').replace(/-\s+/g, '-');
+    // Avoid lonely short orphan word if we have 3+ tokens
+    if (rawTokens.length >= 3 && (right.length <= 5 || left.length <= 4)) continue;
+    const diff = Math.abs(left.length - right.length);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestSplit = i;
+    }
+  }
+
+  const twoLines = [
+    rawTokens.slice(0, bestSplit).join(' ').replace(/-\s+/g, '-'),
+    rawTokens.slice(bestSplit).join(' ').replace(/-\s+/g, '-'),
+  ];
+  const maxTwoLen = Math.max(twoLines[0].length, twoLines[1].length);
+  const twoLineEst = maxTwoLen * (desiredSize * charRatio + letterSpacing);
+
+  // If 2 lines fit cleanly with at most gentle scaling (down to 62% of desiredSize, min 28px), use 2 lines
+  if (twoLineEst <= maxWidth * 1.65 || rawTokens.length < 3) {
+    const fitted =
+      twoLineEst <= maxWidth
+        ? desiredSize
+        : Math.max(26, Math.floor((desiredSize * maxWidth) / Math.max(1, maxTwoLen * charRatio + letterSpacing)));
+    return { lines: twoLines, fontSize: Math.min(desiredSize, fitted) };
+  }
+
+  // Otherwise distribute cleanly across 3 balanced lines
+  const perLineTarget = totalLen / 3;
+  const threeLines: string[] = [];
+  let buf = '';
+  for (const tok of rawTokens) {
+    const joined = buf ? `${buf} ${tok}`.replace(/-\s+/g, '-') : tok;
+    if (joined.length > perLineTarget + 3 && buf && threeLines.length < 2) {
+      threeLines.push(buf);
+      buf = tok;
+    } else {
+      buf = joined;
+    }
+  }
+  if (buf) threeLines.push(buf);
+
+  const longestThree = threeLines.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const threeEst = longestThree.length * (desiredSize * charRatio + letterSpacing);
+  const fittedThree =
+    threeEst <= maxWidth
+      ? desiredSize
+      : Math.max(24, Math.floor((desiredSize * maxWidth) / Math.max(1, longestThree.length * charRatio + letterSpacing)));
+  return { lines: threeLines, fontSize: Math.min(desiredSize, fittedThree) };
+}
+
+/**
+ * Distributes recipient names evenly across balanced lines so no single orphan
+ * word sits unnecessarily alone on an extra line.
+ */
 function splitNamesIntoLines(names: string[], separator: string): string[] {
   const clean = names.map((n) => n.trim()).filter(Boolean);
   if (clean.length === 0) return [];
   const joinStr = separator === ',' ? ', ' : ` ${separator} `;
   const single = clean.join(joinStr);
-  if (single.length <= 42 || clean.length <= 4) {
+  if (single.length <= 42 || clean.length <= 3) {
     return [single];
   }
-  const mid = Math.ceil(clean.length / 2);
-  return [clean.slice(0, mid).join(joinStr), clean.slice(mid).join(joinStr)];
+
+  const targetLines = Math.min(4, Math.max(2, Math.ceil(single.length / 38)));
+  const totalChars = clean.reduce((acc, n) => acc + n.length + joinStr.length, 0);
+  const targetPerLine = totalChars / targetLines;
+
+  const lines: string[] = [];
+  let bucket: string[] = [];
+  let bucketChars = 0;
+
+  clean.forEach((name, idx) => {
+    const remainingItems = clean.length - idx;
+    const remainingLines = targetLines - lines.length;
+    const nextChars = bucketChars + name.length + (bucket.length > 0 ? joinStr.length : 0);
+
+    // Prevent orphan: keep at least 2 items for the final line whenever possible
+    const wouldLeaveSingleOrphan =
+      remainingLines === 2 && remainingItems === 2 && bucket.length >= 2;
+
+    if (
+      bucket.length > 0 &&
+      lines.length < targetLines - 1 &&
+      (nextChars > targetPerLine * 1.08 || wouldLeaveSingleOrphan) &&
+      remainingItems >= remainingLines
+    ) {
+      lines.push(bucket.join(joinStr));
+      bucket = [name];
+      bucketChars = name.length;
+    } else {
+      bucket.push(name);
+      bucketChars = nextChars;
+    }
+  });
+
+  if (bucket.length > 0) {
+    lines.push(bucket.join(joinStr));
+  }
+  return lines;
 }
 
 /**
@@ -130,7 +254,7 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
           titleFont: '"Homemade Apple", "Alex Brush", cursive',
           titleWeight: 400,
           titleStyle: 'normal',
-          titleRatio: 0.72,
+          titleRatio: 0.56,
           namesFont: '"Courier Prime", "Courier New", monospace',
           namesTransform: 'none' as const,
           namesRatio: 0.62,
@@ -208,21 +332,31 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
 
   const typo = getTypographyStyles();
 
-  // Compute safe auto-fit sizes for title and names
+  // Compute safe wrapped lines + auto-fit sizes for title, names, and subtitle
   const safeMaxTextWidth = config.showInnerBorder ? 660 : 710;
   const resolvedTitleText =
     config.typographyPreset === 'brown-serif-script' || isTopBorder
       ? config.titleText.trim().toUpperCase()
       : config.titleText.trim();
 
-  const fittedTitleSize = fitFontSize(
-    resolvedTitleText,
-    config.titleFontSize,
-    config.typographyPreset === 'brown-serif-script' || isTopBorder ? config.letterSpacing : 0.4,
-    isTopBorder ? 600 : safeMaxTextWidth,
-    typo.titleRatio,
-    22
-  );
+  const titleSpacing =
+    config.typographyPreset === 'brown-serif-script' || isTopBorder ? config.letterSpacing : 0.4;
+
+  const wrappedTitle = isTopBorder
+    ? {
+        lines: resolvedTitleText ? [resolvedTitleText] : [],
+        fontSize: fitFontSize(resolvedTitleText, config.titleFontSize, titleSpacing, 600, typo.titleRatio, 20),
+      }
+    : wrapTitleIntoLines(
+        resolvedTitleText,
+        config.titleFontSize,
+        titleSpacing,
+        safeMaxTextWidth,
+        typo.titleRatio
+      );
+
+  const titleLines = wrappedTitle.lines;
+  const fittedTitleSize = wrappedTitle.fontSize;
 
   const longestNameLine = nameLines.reduce((a, b) => (b.length > a.length ? b : a), '');
   const fittedNamesSize = fitFontSize(
@@ -231,16 +365,65 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
     config.letterSpacing,
     safeMaxTextWidth,
     typo.namesRatio,
-    11
+    12
   );
+
+  const upperSubtitle = config.subtitleText.trim().toUpperCase();
+  const fittedSubtitleSize = fitFontSize(upperSubtitle, 18, 4, safeMaxTextWidth, 0.64, 11);
 
   // Dynamic top-border gap for Ref 16 style
   const estTopWidth =
     resolvedTitleText.length * (fittedTitleSize * typo.titleRatio + config.letterSpacing);
   const topGapHalf = Math.min(340, Math.max(95, Math.round((Math.min(estTopWidth, 610) + 56) / 2)));
 
-  const baseTitleY = isCompact ? 892 : 948;
-  const baseNamesY = baseTitleY + (config.typographyPreset === 'brown-serif-script' ? 54 : 62);
+  // Adaptive vertical spacing protecting the bouquet zone (y <= 785) and bottom margin
+  const isDeepDescenderScript =
+    config.typographyPreset === 'garcia-script-pipes' ||
+    config.typographyPreset === 'william-single-script';
+  const titleLineStep = Math.round(fittedTitleSize * (isDeepDescenderScript ? 1.24 : 1.14));
+  const titleBlockExtra = titleLines.length > 1 ? (titleLines.length - 1) * titleLineStep : 0;
+  const lineStep = Math.round(fittedNamesSize * 1.44);
+  const titleToNamesGap = isTopBorder
+    ? 0
+    : Math.max(
+      isDeepDescenderScript ? 68 : 56,
+      Math.round(fittedTitleSize * (isDeepDescenderScript ? 0.78 : 0.65) + fittedNamesSize * 0.74)
+    );
+  const namesBlockHeight = nameLines.length > 0 ? (nameLines.length - 1) * lineStep : 0;
+  const dividerExtra =
+    nameLines.length > 0 || upperSubtitle || config.showHairlineDivider
+      ? Math.round(fittedNamesSize * 0.7) +
+      (upperSubtitle
+        ? config.showHairlineDivider
+          ? 46
+          : 30
+        : config.showHairlineDivider
+          ? 24
+          : 6)
+      : 0;
+  const desiredTitleY = isCompact ? 886 : titleLines.length > 1 ? 904 : 944;
+  const minSafeTitleY = Math.max(835, Math.round(792 + fittedTitleSize * 0.78));
+  const hasOverlayCorner = isOverlay && Boolean(config.overlayCornerNote.trim());
+  const cornerBaseY = config.showInnerBorder || isTopBorder ? 1114 : 1158;
+  const bottomLimit = hasOverlayCorner
+    ? cornerBaseY - 40
+    : config.showInnerBorder || isTopBorder
+      ? 1106
+      : 1146;
+  const estimatedBottom =
+    (isTopBorder || isOverlay
+      ? 935
+      : desiredTitleY + titleBlockExtra + titleToNamesGap) +
+    namesBlockHeight +
+    dividerExtra;
+  const verticalShiftUp = Math.max(0, estimatedBottom - bottomLimit);
+  const baseTitleY = Math.max(minSafeTitleY, desiredTitleY - verticalShiftUp);
+  const baseNamesY =
+    isTopBorder || isOverlay
+      ? Math.max(812, 935 - verticalShiftUp)
+      : baseTitleY + titleBlockExtra + titleToNamesGap;
+  const actualFooterBottom = baseNamesY + namesBlockHeight + dividerExtra;
+  const cornerSignatureY = Math.min(1174, Math.max(cornerBaseY, actualFooterBottom + 36));
 
   // Unique SVG resource IDs per instance
   const cottonPatId = `cotton-pat-${instanceId}`;
@@ -278,11 +461,11 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
         </pattern>
 
         {/* Distinct slubbed woven linen texture (Ref 3) */}
-        <pattern id={linenId} width="10" height="10" patternUnits="userSpaceOnUse">
-          <rect width="10" height="10" fill="none" />
-          <path d="M 0 2.5 L 10 2.5 M 0 7.5 L 10 7.5" stroke="#7A6552" strokeWidth="0.85" opacity="0.26" />
-          <path d="M 2.5 0 L 2.5 10 M 7.5 0 L 7.5 10" stroke="#7A6552" strokeWidth="0.85" opacity="0.22" />
-          <path d="M 0 5 L 10 5 M 5 0 L 5 10" stroke="#FBF6EE" strokeWidth="0.7" opacity="0.34" />
+        <pattern id={linenId} width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect width="8" height="8" fill="none" />
+          <path d="M 0 2 L 8 2 M 0 6 L 8 6" stroke="#7A6552" strokeWidth="0.7" opacity="0.18" />
+          <path d="M 2 0 L 2 8 M 6 0 L 6 8" stroke="#7A6552" strokeWidth="0.7" opacity="0.16" />
+          <path d="M 0 4 L 8 4 M 4 0 L 4 8" stroke="#FBF6EE" strokeWidth="0.6" opacity="0.24" />
         </pattern>
 
         {/* Tea-stained perimeter vignette (Ref 5 & Ref 12) */}
@@ -595,65 +778,97 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
           </g>
         )}
 
-        {/* Overlay Placement Mode (Ref 14) */}
-        {isOverlay && (
-          <g pointerEvents="none">
-            {resolvedTitleText && (
-              <text
-                x={alignX}
-                y="475"
-                textAnchor={alignAnchor}
-                fill={config.inkColor}
-                stroke={paper.hex}
-                strokeWidth="9"
-                strokeLinejoin="round"
-                paintOrder="stroke"
-                fontFamily={typo.titleFont}
-                fontSize={fittedTitleSize}
-              >
-                {resolvedTitleText}
-              </text>
-            )}
-            {config.overlayStemNote.trim() && (
-              <text
-                x="472"
-                y="704"
-                transform="rotate(-90 472 704)"
-                textAnchor="middle"
-                fill={config.inkColor}
-                stroke={paper.hex}
-                strokeWidth="6"
-                strokeLinejoin="round"
-                paintOrder="stroke"
-                fontFamily='"Caveat", cursive'
-                fontSize="24"
-                letterSpacing="0.8"
-              >
-                {config.overlayStemNote}
-              </text>
-            )}
-            {config.overlayCornerNote.trim() && (
-              <text
-                x="815"
-                y="1080"
-                textAnchor="end"
-                fill={config.inkColor}
-                fontFamily='"Caveat", cursive'
-                fontSize="26"
-              >
-                {config.overlayCornerNote}
-              </text>
-            )}
-          </g>
-        )}
+        {/* Overlay Placement Mode (Ref 14) — legible halo so flowers remain visible & zero stem-note collision */}
+        {isOverlay && (() => {
+          const overlayBaseY = titleLines.length > 1 ? 520 : 575;
+          const overlayTitleStartY = overlayBaseY - ((titleLines.length - 1) * titleLineStep) / 2;
+          const overlayTitleBottomY =
+            titleLines.length > 0
+              ? overlayTitleStartY + (titleLines.length - 1) * titleLineStep + Math.round(fittedTitleSize * 0.35)
+              : 540;
+          const stemNoteStartY = Math.max(648, overlayTitleBottomY + 18);
 
-        {/* Standard Bottom-Centered / Aligned Personalization Typography */}
-        {!isTopBorder && !isOverlay && (
-          <g pointerEvents="none">
-            {resolvedTitleText && (
+          return (
+            <g pointerEvents="none">
+              {titleLines.length > 0 && (
+                <g>
+                  {titleLines.map((tLine, idx) => {
+                    const overlayLineY = overlayTitleStartY + idx * titleLineStep;
+                    return (
+                      <g key={idx}>
+                        <text
+                          x={alignX}
+                          y={overlayLineY}
+                          textAnchor={alignAnchor}
+                          fill="none"
+                          stroke={paper.hex}
+                          strokeOpacity="0.92"
+                          strokeWidth="12"
+                          strokeLinejoin="round"
+                          fontFamily={typo.titleFont}
+                          fontSize={fittedTitleSize}
+                        >
+                          {tLine}
+                        </text>
+                        <text
+                          x={alignX}
+                          y={overlayLineY}
+                          textAnchor={alignAnchor}
+                          fill={config.inkColor}
+                          fontFamily={typo.titleFont}
+                          fontSize={fittedTitleSize}
+                        >
+                          {tLine}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+              {config.overlayStemNote.trim() && (
+                <text
+                  x="534"
+                  y={stemNoteStartY}
+                  transform={`rotate(-90 534 ${stemNoteStartY})`}
+                  textAnchor="end"
+                  fill={config.inkColor}
+                  stroke={paper.hex}
+                  strokeOpacity="0.92"
+                  strokeWidth="7"
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  fontFamily='"Caveat", cursive'
+                  fontSize="24"
+                  letterSpacing="0.8"
+                >
+                  {config.overlayStemNote}
+                </text>
+              )}
+              {config.overlayCornerNote.trim() && (
+                <text
+                  x="815"
+                  y={cornerSignatureY}
+                  textAnchor="end"
+                  fill={config.inkColor}
+                  fontFamily='"Caveat", cursive'
+                  fontSize="24"
+                >
+                  {config.overlayCornerNote}
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* Bottom Personalization Typography (renders title unless Top Border or Overlay placed it above, and always renders names/subtitle) */}
+        <g pointerEvents="none">
+          {!isTopBorder &&
+            !isOverlay &&
+            titleLines.map((tLine, idx) => (
               <text
+                key={`t-${idx}`}
                 x={alignX}
-                y={baseTitleY}
+                y={baseTitleY + idx * titleLineStep}
                 textAnchor={alignAnchor}
                 fill={config.inkColor}
                 fontFamily={typo.titleFont}
@@ -664,60 +879,59 @@ export const BouquetArtworkSvg: React.FC<BouquetArtworkSvgProps> = ({
                   config.typographyPreset === 'brown-serif-script' ? config.letterSpacing : 0.4
                 }
               >
-                {resolvedTitleText}
-              </text>
-            )}
-
-            {nameLines.map((line, i) => (
-              <text
-                key={i}
-                x={alignX}
-                y={baseNamesY + i * (fittedNamesSize * 1.48)}
-                textAnchor={alignAnchor}
-                fill={config.inkColor}
-                fontFamily={typo.namesFont}
-                fontSize={fittedNamesSize}
-                fontStyle={typo.namesItalic ? 'italic' : 'normal'}
-                letterSpacing={config.letterSpacing}
-              >
-                {typo.namesTransform === 'uppercase' ? line.toUpperCase() : line}
+                {tLine}
               </text>
             ))}
 
-            {/* Hairline + Centered Diamond Ornament (Initial Ref 3) */}
-            {config.showHairlineDivider && (
-              <g
-                transform={`translate(450, ${
-                  baseNamesY + Math.max(1, nameLines.length) * (fittedNamesSize * 1.38) + 12
-                })`}
-                stroke={config.inkColor}
-                fill={config.inkColor}
-              >
-                <line x1="-185" y1="0" x2="-12" y2="0" strokeWidth="1" opacity="0.7" />
-                <polygon points="0,-3.5 3.5,0 0,3.5 -3.5,0" />
-                <line x1="12" y1="0" x2="185" y2="0" strokeWidth="1" opacity="0.7" />
-              </g>
-            )}
+          {nameLines.map((line, i) => (
+            <text
+              key={i}
+              x={alignX}
+              y={baseNamesY + i * lineStep}
+              textAnchor={alignAnchor}
+              fill={config.inkColor}
+              fontFamily={typo.namesFont}
+              fontSize={fittedNamesSize}
+              fontStyle={typo.namesItalic ? 'italic' : 'normal'}
+              letterSpacing={config.letterSpacing}
+            >
+              {typo.namesTransform === 'uppercase' ? line.toUpperCase() : line}
+            </text>
+          ))}
 
-            {config.subtitleText.trim() && (
-              <text
-                x={alignX}
-                y={
-                  baseNamesY +
-                  Math.max(1, nameLines.length) * (fittedNamesSize * 1.38) +
-                  (config.showHairlineDivider ? 44 : 28)
-                }
-                textAnchor={alignAnchor}
-                fill={config.inkColor}
-                fontFamily={typo.subtitleFont}
-                fontSize="18"
-                letterSpacing="4"
-              >
-                {config.subtitleText.toUpperCase()}
-              </text>
-            )}
-          </g>
-        )}
+          {/* Hairline + Centered Diamond Ornament (Initial Ref 3) */}
+          {config.showHairlineDivider && (
+            <g
+              transform={`translate(450, ${baseNamesY + Math.max(0, nameLines.length - 1) * lineStep + Math.round(fittedNamesSize * 0.7) + 14
+                })`}
+              stroke={config.inkColor}
+              fill={config.inkColor}
+            >
+              <line x1="-185" y1="0" x2="-12" y2="0" strokeWidth="1" opacity="0.7" />
+              <polygon points="0,-3.5 3.5,0 0,3.5 -3.5,0" />
+              <line x1="12" y1="0" x2="185" y2="0" strokeWidth="1" opacity="0.7" />
+            </g>
+          )}
+
+          {upperSubtitle && (
+            <text
+              x={alignX}
+              y={
+                baseNamesY +
+                Math.max(0, nameLines.length - 1) * lineStep +
+                Math.round(fittedNamesSize * 0.7) +
+                (config.showHairlineDivider ? 44 : 28)
+              }
+              textAnchor={alignAnchor}
+              fill={config.inkColor}
+              fontFamily={typo.subtitleFont}
+              fontSize={fittedSubtitleSize}
+              letterSpacing="4"
+            >
+              {upperSubtitle}
+            </text>
+          )}
+        </g>
       </g>
     </svg>
   );

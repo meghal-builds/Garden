@@ -7,7 +7,7 @@ interface SiteHeaderProps {
 
 export const SiteHeader: React.FC<SiteHeaderProps> = ({ activeRoute = 'home' }) => {
   return (
-    <header className="w-full bg-[#F8F4EE]/95 sticky top-0 z-30 backdrop-blur-[2px]">
+    <header className="w-full bg-[#F8F4EE] sticky top-0 z-30">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 h-[72px] flex items-center justify-between">
         {/* Left Navigation Links (Ref 1 & Ref 11 rhythm) */}
         <nav className="hidden md:flex items-center gap-7 text-xs tracking-[0.16em] uppercase text-[#45423E]">
@@ -18,6 +18,9 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({ activeRoute = 'home' }) 
             }`}
           >
             Atelier
+          </Link>
+          <Link href="/#name-in-bloom" className="hover:text-[#241408] transition-colors">
+            Name in Bloom
           </Link>
           <Link href="/#specimens" className="hover:text-[#241408] transition-colors">
             Specimens

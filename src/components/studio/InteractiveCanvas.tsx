@@ -46,7 +46,31 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
 }) => {
   const [drag, setDrag] = useState<DragMode | null>(null);
   const [zoom, setZoom] = useState<number>(1);
+  const [fitWidth, setFitWidth] = useState<number>(480);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Automatic responsive canvas sizing: fits 3:4 artwork comfortably within available workspace & viewport
+  useEffect(() => {
+    const computeFit = () => {
+      const containerW = containerRef.current?.clientWidth || 540;
+      const availW = Math.max(250, containerW - 8);
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 900;
+      const maxH = isDesktop ? Math.max(380, viewportH - 335) : Math.max(360, viewportH * 0.7);
+      const maxWFromHeight = Math.floor(maxH * 0.75);
+      const optimal = Math.min(availW, isDesktop ? Math.min(560, maxWFromHeight) : 520);
+      setFitWidth(Math.max(250, optimal));
+    };
+
+    computeFit();
+    const ro = new ResizeObserver(() => computeFit());
+    if (containerRef.current) ro.observe(containerRef.current);
+    window.addEventListener('resize', computeFit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', computeFit);
+    };
+  }, []);
 
   // Convert client pointer position to inner 900x1200 artwork coordinates (accounting for any active frame)
   const clientToSvgPoint = useCallback(
@@ -181,7 +205,10 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
   return (
     <div ref={containerRef} className="flex flex-col items-center w-full">
       {/* Quiet top bar above canvas: zoom & selection hint */}
-      <div className="w-full max-w-[540px] flex items-center justify-between gap-2 mb-3 text-xs text-[#6B6258]">
+      <div
+        className="w-full flex items-center justify-between gap-2 mb-3 text-xs text-[#6B6258]"
+        style={{ maxWidth: `${Math.max(fitWidth, 540)}px` }}
+      >
         <span className="tracking-wide uppercase text-[11px] leading-snug">
           {selectedItem && selectedMeta
             ? `Selected: ${selectedMeta.name} — drag to move, top dot to rotate`
@@ -190,18 +217,23 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
         <div className="flex items-center gap-1 border border-[#D8CFC2] bg-[#FAF6F0] px-1.5 py-0.5 shrink-0">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.1).toFixed(2))))}
+            onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.1).toFixed(2))))}
             className="p-1 hover:text-[#241408] transition-colors"
             aria-label="Zoom out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="w-10 text-center tabular-nums text-[11px]">
-            {Math.round(zoom * 100)}%
-          </span>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(1.3, Number((z + 0.1).toFixed(2))))}
+            onClick={() => setZoom(1)}
+            title="Reset zoom to fit workspace"
+            className="w-11 text-center tabular-nums text-[11px] hover:text-[#241408]"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(1.35, Number((z + 0.1).toFixed(2))))}
             className="p-1 hover:text-[#241408] transition-colors"
             aria-label="Zoom in"
           >
@@ -212,7 +244,10 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
 
       {/* Selected Stem Floating Atelier Bar (Always visible above the fold) */}
       {selectedItem && selectedMeta && (
-        <div className="mb-3 w-full max-w-[540px] border border-[#241408]/35 bg-[#FAF6F0] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div
+          className="mb-3 w-full border border-[#241408]/35 bg-[#FAF6F0] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{ maxWidth: `${Math.max(fitWidth, 540)}px` }}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="w-2.5 h-2.5 rounded-full border border-[#241408]/30 shrink-0"
@@ -226,7 +261,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-1 flex-wrap">
             <button
               type="button"
               onClick={() =>
@@ -234,7 +269,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               }
               title="Rotate left"
               aria-label="Rotate left"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -245,7 +280,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               }
               title="Rotate right"
               aria-label="Rotate right"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <RotateCw className="w-3.5 h-3.5" />
             </button>
@@ -260,7 +295,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               }
               title="Smaller"
               aria-label="Decrease bloom size"
-              className="px-2 py-1 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] text-[11px]"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center px-2.5 sm:px-2 py-1.5 sm:py-1 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] text-xs sm:text-[11px]"
             >
               −
             </button>
@@ -275,7 +310,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               }
               title="Larger"
               aria-label="Increase bloom size"
-              className="px-2 py-1 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] text-[11px]"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center px-2.5 sm:px-2 py-1.5 sm:py-1 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] text-xs sm:text-[11px]"
             >
               +
             </button>
@@ -286,7 +321,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               }
               title="Mirror stem"
               aria-label="Mirror stem"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <FlipHorizontal2 className="w-3.5 h-3.5" />
             </button>
@@ -295,7 +330,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               onClick={() => onReorderItem(selectedItem.uid, 'down')}
               title="Send backward"
               aria-label="Send backward"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <ArrowDown className="w-3.5 h-3.5" />
             </button>
@@ -304,7 +339,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               onClick={() => onReorderItem(selectedItem.uid, 'up')}
               title="Bring forward"
               aria-label="Bring forward"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
@@ -313,7 +348,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               onClick={() => onDuplicateItem(selectedItem.uid)}
               title="Duplicate stem"
               aria-label="Duplicate stem"
-              className="p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] hover:border-[#424C38] hover:text-[#241408] transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
             </button>
@@ -322,7 +357,7 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
               onClick={() => onDeleteItem(selectedItem.uid)}
               title="Remove stem"
               aria-label="Remove stem"
-              className="p-1.5 border border-[#E2D9CC] text-[#9A3328] hover:border-[#9A3328] transition-colors"
+              className="min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-2 sm:p-1.5 border border-[#E2D9CC] text-[#9A3328] hover:border-[#9A3328] transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -330,15 +365,13 @@ export const InteractiveCanvas: React.FC<InteractiveCanvasProps> = ({
         </div>
       )}
 
-      {/* 3:4 Portrait Poster Container (Frame rendered directly inside SVG so preview & PNG match 1:1) */}
-      <div
-        className="transition-transform duration-150 ease-out origin-top w-full flex justify-center"
-        style={{ transform: `scale(${zoom})` }}
-      >
+      {/* 3:4 Portrait Poster Container — true layout width resizing preserves 3:4 aspect & prevents overlap */}
+      <div className="w-full overflow-auto flex justify-center py-1">
         <div
-          className={`w-full max-w-[520px] aspect-[3/4] ${
+          className={`shrink-0 aspect-[3/4] transition-[width] duration-150 ease-out ${
             config.frameStyle === 'none' ? 'border border-[#D8CFC2]' : ''
           }`}
+          style={{ width: `${Math.round(fitWidth * zoom)}px`, maxWidth: zoom <= 1 ? '100%' : 'none' }}
         >
           <BouquetArtworkSvg
             config={config}

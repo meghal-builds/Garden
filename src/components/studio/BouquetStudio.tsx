@@ -17,6 +17,7 @@ import {
   REFERENCE_PRESETS,
 } from '@/data/presets';
 import { exportSvgToPng } from '@/lib/exportPng';
+import { generateNameBouquet } from '@/lib/nameInBloom';
 import {
   ArrangementStyle,
   BotanicalSpeciesId,
@@ -32,6 +33,7 @@ const MAX_HISTORY = 40;
 
 interface BouquetStudioProps {
   initialPresetId?: string;
+  initialNameInBloom?: { name: string; seed: number };
 }
 
 interface HistoryState {
@@ -40,7 +42,14 @@ interface HistoryState {
   future: BouquetConfiguration[];
 }
 
-function getInitialConfig(initialPresetId?: string): BouquetConfiguration {
+function getInitialConfig(
+  initialPresetId?: string,
+  initialNameInBloom?: { name: string; seed: number }
+): BouquetConfiguration {
+  if (initialNameInBloom?.name) {
+    const generated = generateNameBouquet(initialNameInBloom.name, initialNameInBloom.seed);
+    if (generated.ok) return structuredClone(generated.config);
+  }
   if (initialPresetId) {
     const found = REFERENCE_PRESETS.find((p) => p.id === initialPresetId);
     if (found) return structuredClone(found.config);
@@ -48,10 +57,13 @@ function getInitialConfig(initialPresetId?: string): BouquetConfiguration {
   return structuredClone(DEFAULT_BOUQUET_CONFIG);
 }
 
-export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId }) => {
+export const BouquetStudio: React.FC<BouquetStudioProps> = ({
+  initialPresetId,
+  initialNameInBloom,
+}) => {
   const [history, setHistory] = useState<HistoryState>(() => ({
     past: [],
-    present: getInitialConfig(initialPresetId),
+    present: getInitialConfig(initialPresetId, initialNameInBloom),
     future: [],
   }));
 
@@ -72,9 +84,9 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
     setTimeout(() => setStatusNote(null), ms);
   }, []);
 
-  // Hydrate from localStorage asynchronously once on mount when no explicit URL preset is provided
+  // Hydrate from localStorage asynchronously once on mount when no explicit URL preset/name is provided
   useEffect(() => {
-    if (initialPresetId) {
+    if (initialPresetId || initialNameInBloom?.name) {
       hydratedRef.current = true;
       return;
     }
@@ -92,7 +104,7 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
       }
       hydratedRef.current = true;
     });
-  }, [initialPresetId]);
+  }, [initialPresetId, initialNameInBloom]);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
@@ -195,6 +207,18 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
       applyChange(() => structuredClone(found.config), true);
       setSelectedUid(null);
       showToast(`Loaded "${found.label}" (${found.referenceSource})`);
+    },
+    [applyChange, showToast]
+  );
+
+  const handleGenerateFromName = useCallback(
+    (rawName: string, variationSeed: number): string | null => {
+      const res = generateNameBouquet(rawName, variationSeed);
+      if (!res.ok) return res.error;
+      applyChange(() => structuredClone(res.config), true);
+      setSelectedUid(null);
+      showToast(`Composed "${res.displayName}" (${res.breakdown.length} blooms)`);
+      return null;
     },
     [applyChange, showToast]
   );
@@ -358,9 +382,9 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
   );
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6 sm:py-10">
+    <section className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-5 sm:py-6">
       {/* Atelier Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 mb-7 border-b border-[#D8CFC2]">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-5 border-b border-[#D8CFC2]">
         <div className="min-w-0">
           <p className="text-[11px] tracking-[0.2em] uppercase text-[#7A7066] mb-1">
             Botanical Print Studio
@@ -431,9 +455,8 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
         /* CLEAN FINAL ARTWORK REVIEW & PRINT EXPORT VIEW */
         <div className="flex flex-col items-center py-4 space-y-8">
           <div
-            className={`w-full max-w-[540px] aspect-[3/4] ${
-              config.frameStyle === 'none' ? 'border border-[#D8CFC2]' : ''
-            }`}
+            className={`w-full max-w-[540px] aspect-[3/4] ${config.frameStyle === 'none' ? 'border border-[#D8CFC2]' : ''
+              }`}
           >
             <BouquetArtworkSvg
               config={config}
@@ -484,7 +507,7 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
         /* TWO-PANE ATELIER STUDIO */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-9 items-start">
           {/* Left: Interactive 3:4 Live Print Preview */}
-          <div className="lg:col-span-7 bg-[#F2EAE0] border border-[#DED4C7] p-4 sm:p-7 flex justify-center">
+          <div className="lg:col-span-7 bg-[#F2EAE0] border border-[#DED4C7] p-4 sm:p-5 flex justify-center">
             <InteractiveCanvas
               config={config}
               svgRef={svgRef}
@@ -507,6 +530,7 @@ export const BouquetStudio: React.FC<BouquetStudioProps> = ({ initialPresetId })
               onSelectItem={setSelectedUid}
               onBeginSliderHistory={handleBeginDragHistory}
               onApplyPreset={handleApplyPreset}
+              onGenerateFromName={handleGenerateFromName}
               onUpdateConfig={handleUpdateConfig}
               onChangeArrangement={handleChangeArrangement}
               onAddFlower={handleAddFlower}

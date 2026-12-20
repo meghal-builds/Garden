@@ -68,53 +68,70 @@ export function computeAutoLayout(
     });
   }
 
-  // Separate greenery backdrop slots vs. focal/supporting bloom slots so leaves frame naturally
+  // Separate greenery backdrop slots vs. role-matched bloom slots so florals feel naturally hand-arranged
   const greeneryDenseSlots = [
-    { x: 325, y: 495, rot: -36, scale: 1.14, z: 3 },
-    { x: 565, y: 485, rot: 38, scale: 1.1, z: 4 },
-    { x: 448, y: 268, rot: -4, scale: 1.12, z: 2 },
-    { x: 278, y: 370, rot: -42, scale: 1.02, z: 5 },
-    { x: 612, y: 378, rot: 40, scale: 1.0, z: 6 },
+    { x: 318, y: 498, rot: -38, scale: 1.16, z: 3 },
+    { x: 572, y: 488, rot: 38, scale: 1.12, z: 4 },
+    { x: 448, y: 256, rot: -5, scale: 1.12, z: 2 },
+    { x: 274, y: 366, rot: -42, scale: 1.02, z: 5 },
+    { x: 545, y: 536, rot: 26, scale: 0.94, z: 17 }, // Subtle foreground collar greenery
   ];
 
   const greeneryAirySlots = [
-    { x: 322, y: 342, rot: -28, scale: 1.08, z: 3 },
-    { x: 582, y: 336, rot: 27, scale: 1.08, z: 4 },
-    { x: 288, y: 490, rot: -38, scale: 1.04, z: 5 },
-    { x: 598, y: 498, rot: 36, scale: 1.02, z: 6 },
-    { x: 455, y: 230, rot: 5, scale: 1.1, z: 2 },
+    { x: 316, y: 338, rot: -30, scale: 1.1, z: 3 },
+    { x: 586, y: 332, rot: 29, scale: 1.1, z: 4 },
+    { x: 284, y: 492, rot: -40, scale: 1.04, z: 5 },
+    { x: 604, y: 496, rot: 38, scale: 1.0, z: 6 },
+    { x: 458, y: 224, rot: 6, scale: 1.12, z: 2 },
   ];
 
-  // Classic Hand-Tied Dense: rounded lush teardrop cluster with layered foreground anchors
-  const denseFlowerSlots = [
-    { x: 462, y: 276, rot: 4, scale: 1.18, z: 12 },   // Tall crown focal
-    { x: 356, y: 352, rot: -19, scale: 1.02, z: 11 }, // Upper-left bloom
-    { x: 544, y: 372, rot: 20, scale: 1.05, z: 14 },  // Upper-right bloom
-    { x: 432, y: 432, rot: -6, scale: 1.1, z: 16 },   // Heart focal
-    { x: 286, y: 358, rot: -27, scale: 0.96, z: 10 }, // Left cascade
-    { x: 608, y: 418, rot: 26, scale: 0.94, z: 13 },  // Right cascade
-    { x: 368, y: 502, rot: -13, scale: 1.06, z: 18 }, // Lower-left anchor
-    { x: 498, y: 526, rot: 14, scale: 0.98, z: 19 },  // Lower-right anchor
-    { x: 318, y: 552, rot: -24, scale: 0.88, z: 17 }, // Base left filler
-    { x: 564, y: 538, rot: 22, scale: 0.88, z: 20 },  // Base right filler
+  // Classic Hand-Tied Dense: lush asymmetrical teardrop with strong focal heart & cascading fringe
+  const denseCrownSlots = [
+    { x: 458, y: 258, rot: 4, scale: 1.08, z: 10 },
+    { x: 368, y: 286, rot: -16, scale: 0.96, z: 9 },
+    { x: 546, y: 292, rot: 17, scale: 0.96, z: 11 },
+  ];
+  const denseFocalSlots = [
+    { x: 438, y: 424, rot: -5, scale: 1.16, z: 16 },
+    { x: 358, y: 364, rot: -18, scale: 1.06, z: 13 },
+    { x: 536, y: 376, rot: 19, scale: 1.08, z: 14 },
+    { x: 374, y: 504, rot: -14, scale: 1.06, z: 18 },
+    { x: 504, y: 522, rot: 15, scale: 1.0, z: 19 },
+  ];
+  const denseSupportSlots = [
+    { x: 282, y: 356, rot: -29, scale: 0.92, z: 12 },
+    { x: 612, y: 416, rot: 28, scale: 0.92, z: 13 },
+    { x: 312, y: 548, rot: -26, scale: 0.84, z: 17 },
+    { x: 568, y: 536, rot: 24, scale: 0.86, z: 20 },
+    { x: 466, y: 322, rot: 6, scale: 0.9, z: 12 },
+    { x: 258, y: 446, rot: -34, scale: 0.82, z: 11 },
   ];
 
-  // Airy Wildflower Garden: taller negative-space spires, wider asymmetrical spread
-  const airyFlowerSlots = [
-    { x: 468, y: 242, rot: 5, scale: 1.08, z: 10 },   // Tall asymmetrical spire
-    { x: 342, y: 358, rot: -23, scale: 0.94, z: 11 }, // Left mid-spire
-    { x: 572, y: 348, rot: 24, scale: 1.0, z: 12 },   // Right upper bloom
-    { x: 454, y: 392, rot: -4, scale: 1.04, z: 15 },  // Upper-center focal
-    { x: 298, y: 472, rot: -31, scale: 0.92, z: 14 }, // Wide left bloom
-    { x: 604, y: 462, rot: 29, scale: 0.92, z: 16 },  // Wide right bloom
-    { x: 404, y: 512, rot: 9, scale: 0.98, z: 18 },   // Lower-center left
-    { x: 526, y: 516, rot: 16, scale: 1.02, z: 19 },  // Lower-center right
-    { x: 248, y: 382, rot: -35, scale: 0.86, z: 8 },  // Outer left whisper
-    { x: 642, y: 386, rot: 33, scale: 0.86, z: 9 },   // Outer right whisper
+  // Airy Wildflower Garden: taller negative-space spires, wider asymmetric sweep & varied bloom sizes
+  const airyCrownSlots = [
+    { x: 468, y: 236, rot: 5, scale: 1.06, z: 9 },
+    { x: 344, y: 312, rot: -21, scale: 0.94, z: 10 },
+    { x: 568, y: 306, rot: 22, scale: 0.96, z: 11 },
+  ];
+  const airyFocalSlots = [
+    { x: 452, y: 392, rot: -4, scale: 1.1, z: 15 },
+    { x: 348, y: 432, rot: -22, scale: 1.02, z: 14 },
+    { x: 556, y: 424, rot: 21, scale: 1.04, z: 16 },
+    { x: 404, y: 514, rot: 8, scale: 0.98, z: 18 },
+    { x: 528, y: 518, rot: 16, scale: 1.02, z: 19 },
+  ];
+  const airySupportSlots = [
+    { x: 288, y: 474, rot: -33, scale: 0.88, z: 13 },
+    { x: 614, y: 468, rot: 31, scale: 0.88, z: 15 },
+    { x: 244, y: 378, rot: -37, scale: 0.82, z: 8 },
+    { x: 646, y: 384, rot: 35, scale: 0.82, z: 9 },
+    { x: 462, y: 556, rot: -8, scale: 0.84, z: 20 },
   ];
 
   const gSlots = style === 'airy-garden' ? greeneryAirySlots : greeneryDenseSlots;
-  const fSlots = style === 'airy-garden' ? airyFlowerSlots : denseFlowerSlots;
+  const crownPool = style === 'airy-garden' ? airyCrownSlots : denseCrownSlots;
+  const focalPool = style === 'airy-garden' ? airyFocalSlots : denseFocalSlots;
+  const supportPool = style === 'airy-garden' ? airySupportSlots : denseSupportSlots;
 
   const arrangedGreenery: BouquetItem[] = greenery.map((entry, idx) => {
     const slot = gSlots[idx % gSlots.length];
@@ -135,21 +152,51 @@ export function computeAutoLayout(
     };
   });
 
+  const SPIRE_SET = new Set<BotanicalSpeciesId>(['delphinium', 'bluebell']);
+  const FOCAL_SET = new Set<BotanicalSpeciesId>([
+    'poppy',
+    'rose',
+    'chrysanthemum',
+    'marigold',
+    'tiger-lily',
+    'carnation',
+  ]);
+
+  let cIdx = 0;
+  let fIdx = 0;
+  let sIdx = 0;
+
   const arrangedFlowers: BouquetItem[] = flowers.map((entry, idx) => {
-    const slot = fSlots[idx % fSlots.length];
-    const ring = Math.floor(idx / fSlots.length);
     const j = seededJitter(entry.uid, idx + 7);
-    const isSpire = entry.speciesId === 'delphinium' || entry.speciesId === 'bluebell';
-    const rawX = slot.x + j * 16 + ring * (idx % 2 === 0 ? 22 : -22);
-    const rawY = slot.y + j * 14 - (isSpire ? 22 : 0) - ring * 10;
+    const isSpire = SPIRE_SET.has(entry.speciesId);
+    const isFocal = FOCAL_SET.has(entry.speciesId);
+
+    let slot;
+    let ring = 0;
+    if (isSpire) {
+      slot = crownPool[cIdx % crownPool.length];
+      ring = Math.floor(cIdx / crownPool.length);
+      cIdx++;
+    } else if (isFocal) {
+      slot = focalPool[fIdx % focalPool.length];
+      ring = Math.floor(fIdx / focalPool.length);
+      fIdx++;
+    } else {
+      slot = supportPool[sIdx % supportPool.length];
+      ring = Math.floor(sIdx / supportPool.length);
+      sIdx++;
+    }
+
+    const rawX = slot.x + j * 18 + ring * (idx % 2 === 0 ? 22 : -22);
+    const rawY = slot.y + j * 14 - (isSpire ? 14 : 0) - ring * 10;
     return {
       uid: entry.uid,
       speciesId: entry.speciesId,
       x: Math.max(170, Math.min(730, Math.round(rawX))),
       y: Math.max(205, Math.min(585, Math.round(rawY))),
-      rotation: Math.round(slot.rot + j * 8),
+      rotation: Math.round(slot.rot + j * 9),
       scale: Number(
-        ((BOTANICAL_MAP[entry.speciesId]?.defaultScale ?? 1) * slot.scale * (1 + j * 0.08)).toFixed(2)
+        ((BOTANICAL_MAP[entry.speciesId]?.defaultScale ?? 1) * slot.scale * (1 + j * 0.1)).toFixed(2)
       ),
       zIndex: slot.z + ring * 3,
       colorHex: entry.colorHex,
